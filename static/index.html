@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Whisper Small STT - Teacher Speech Recognition</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="pulse-icon">🎙️</div>
+        <div>
+          <h1>Whisper Small STT Prototype</h1>
+          <p class="subtitle">Hindi, English & Tamil (தமிழ்) Speech Recognition • Noise Gate Filter for Teacher Voice</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <div class="model-select-wrap">
+          <label for="model-select">⚡ Engine:</label>
+          <select id="model-select" title="Choose Speech Recognition Engine">
+            <option value="live_stream">⚡ Live Stream (0ms • Instant Words • Highly Accurate)</option>
+            <option value="small">🎯 Whisper Small (Deep Neural ~2.2s • High Offline Accuracy)</option>
+            <option value="base" selected>🚀 Whisper Base (INT8 ~0.8s • Fast Offline)</option>
+            <option value="tiny">⚡ Whisper Tiny (INT8 ~0.35s • Ultra Fast)</option>
+          </select>
+        </div>
+        <span class="badge lang-badge">Hindi / English / Tamil</span>
+        <span id="server-status" class="badge status-badge checking">Connecting...</span>
+      </div>
+    </header>
+
+    <!-- Main Content: Left & Right Split Layout -->
+    <main class="split-view">
+      
+      <!-- LEFT SECTION: Audio Input & Teacher Mic -->
+      <section class="panel panel-left" aria-label="Microphone and Audio Input Section">
+        <div class="panel-header">
+          <h2>Teacher Voice Input</h2>
+          <span class="panel-tag">Left Panel</span>
+        </div>
+
+        <div class="mic-stage">
+          <!-- Large Centered Microphone Button -->
+          <button id="mic-btn" class="mic-button" title="Click to start listening">
+            <div class="mic-rings">
+              <span class="ring ring-1"></span>
+              <span class="ring ring-2"></span>
+              <span class="ring ring-3"></span>
+            </div>
+            <div class="mic-inner">
+              <svg id="mic-icon" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+              <svg id="stop-icon" class="icon-svg hidden" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+              </svg>
+            </div>
+          </button>
+
+          <!-- Listening Indicator -->
+          <div class="listening-status-wrapper">
+            <div id="listening-indicator" class="listening-indicator idle">
+              <span class="status-dot"></span>
+              <span id="status-text">Click microphone to start</span>
+            </div>
+          </div>
+
+          <!-- Noise Gate & Teacher Activity Meter -->
+          <div class="noise-gate-card">
+            <div class="gate-header">
+              <span class="gate-title">Teacher Voice Activity Meter</span>
+              <span id="gate-state-pill" class="gate-pill muted">Standby</span>
+            </div>
+            
+            <div class="meter-container">
+              <div class="meter-bar-track">
+                <div id="volume-meter-fill" class="meter-bar-fill"></div>
+                <!-- Threshold Marker -->
+                <div id="threshold-marker" class="threshold-marker" title="Teacher voice threshold line">
+                  <span class="marker-label">Gate Threshold</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="gate-legend">
+              <span class="legend-item"><span class="legend-box noise-box"></span> Background Noise (Ignored)</span>
+              <span class="legend-item"><span class="legend-box speech-box"></span> Teacher Speaking (Loud)</span>
+            </div>
+
+            <!-- Sensitivity Control for Teacher Voice vs Background Noise -->
+            <div class="threshold-control">
+              <div class="threshold-labels">
+                <label for="threshold-slider">Teacher Loudness Filter (Noise Gate)</label>
+                <span id="threshold-val">28%</span>
+              </div>
+              <input type="range" id="threshold-slider" min="5" max="65" value="28" step="1">
+              <div class="preset-buttons">
+                <button type="button" class="preset-btn" data-val="15">Low Gate (Quiet)</button>
+                <button type="button" class="preset-btn active" data-val="28">Medium (Standard)</button>
+                <button type="button" class="preset-btn" data-val="45">High Gate (Noisy Room)</button>
+              </div>
+            </div>
+
+            <!-- Silence Timeout Setting (VAD) -->
+            <div class="vad-info-box">
+              <span class="info-icon">⚡</span>
+              <div class="vad-settings">
+                <div class="vad-text">
+                  <strong>VAD Silence Response:</strong> How quickly it triggers after you pause speaking:
+                </div>
+                <div class="vad-buttons">
+                  <button type="button" class="vad-btn active" data-pause="350">⚡ Instant (350ms)</button>
+                  <button type="button" class="vad-btn" data-pause="550">🚀 Fast (550ms)</button>
+                  <button type="button" class="vad-btn" data-pause="900">🐢 Relaxed (900ms)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT SECTION: Recognized Speech & Controls -->
+      <section class="panel panel-right" aria-label="Speech Recognition Output Section">
+        <div class="panel-header">
+          <h2>Recognized Speech</h2>
+          <div class="header-actions">
+            <!-- Language Selector (Auto default) -->
+            <div class="lang-selector-wrap">
+              <label for="lang-select">Mode:</label>
+              <select id="lang-select">
+                <option value="tanglish" selected>🌐 Mixed Tamil + English (தமிழ் + English Code-Switch)</option>
+                <option value="multilingual">🌐 All Mixed (English + தமிழ் + हिन्दी)</option>
+                <option value="hinglish">🌐 Mixed Hindi + English (हिन्दी + English Code-Switch)</option>
+                <option value="ta">Tamil Only (தமிழ்)</option>
+                <option value="en">English Only</option>
+                <option value="hi">Hindi Only (हिन्दी)</option>
+              </select>
+            </div>
+            <span class="panel-tag">Right Panel</span>
+          </div>
+        </div>
+
+        <div class="output-container">
+          <!-- Active Language & Timing Metadata Header -->
+          <div class="result-meta-bar">
+            <div class="meta-item">
+              <span class="meta-label">Detected Language:</span>
+              <span id="detected-lang-badge" class="lang-tag none">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Audio Length:</span>
+              <span id="audio-duration-badge" class="meta-value">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Whisper Latency:</span>
+              <span id="latency-badge" class="meta-value">—</span>
+            </div>
+          </div>
+
+          <!-- Transcript Display Area -->
+          <div id="transcript-box" class="transcript-box">
+            <div id="placeholder-msg" class="empty-placeholder">
+              <div class="empty-icon">💬</div>
+              <p class="placeholder-title">Speech recognition output will appear here</p>
+              <p class="placeholder-sub">Click the microphone and speak freely in <strong>English</strong>, <strong>Hindi</strong>, or <strong>Tamil</strong> — or <strong>mix them together in the same sentence</strong>.</p>
+            </div>
+            <div id="transcript-content" class="transcript-content hidden"></div>
+            <!-- Real-time Live Interim Stream (words appear as you speak) -->
+            <div id="live-stream-line" class="live-stream-line hidden">
+              <span class="live-tag">LIVE</span>
+              <span id="live-interim-text" class="live-interim-text"></span>
+              <span class="typing-cursor"></span>
+            </div>
+          </div>
+
+          <!-- Live transcription notification / progress -->
+          <div id="processing-banner" class="processing-banner hidden">
+            <div class="spinner"></div>
+            <span>Processing speech with Whisper Small model...</span>
+          </div>
+
+          <div id="filter-warning" class="filter-warning hidden">
+            <span class="warning-icon">🛡️</span>
+            <span id="filter-msg">Background noise ignored. Please speak louder to activate teacher detection.</span>
+          </div>
+
+          <!-- Action Buttons Bar -->
+          <div class="actions-toolbar">
+            <button id="record-again-btn" class="btn btn-primary" title="Start a fresh recording session">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              Record Again
+            </button>
+
+            <button id="clear-btn" class="btn btn-secondary" title="Remove all generated text">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              Clear
+            </button>
+
+            <button id="copy-btn" class="btn btn-ghost" title="Copy text to clipboard">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              Copy Text
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <span>Whisper STT Engine</span>
+      <span>•</span>
+      <span>Teacher Voice Noise Gate</span>
+      <span>•</span>
+      <span>Supports Hindi (हिन्दी), English & Tamil (தமிழ்)</span>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
