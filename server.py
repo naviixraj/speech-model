@@ -10,7 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 import uvicorn
+import base64
 from faster_whisper import WhisperModel
+import tts_engine
 
 # Clean vocabulary prompts to provide spelling and dictionary hints without hallucinations
 TA_EN_PROMPT = "வணக்கம், students, open your book, page 15, exam, questions, discuss, homework, எப்படி இருக்கீங்க, நல்லா இருக்கேன்."
@@ -39,6 +41,13 @@ def get_whisper_model(model_name: str = "base"):
         model_name = "base"
     
     if model_name not in MODELS:
+        # MEMORY OPTIMIZATION: Unload any previously loaded Whisper models to free RAM
+        if len(MODELS) > 0:
+            print("[Whisper STT] Freeing old models from memory to save RAM...")
+            MODELS.clear()
+            import gc
+            gc.collect()
+
         print(f"[Whisper STT] Loading faster-whisper '{model_name}' (compute_type=int8)...")
         MODELS[model_name] = WhisperModel(
             model_name,
@@ -182,7 +191,7 @@ async def transcribe_audio(
             "temperature": 0.0,
             "without_timestamps": True,
             "condition_on_previous_text": False,
-            "vad_filter": False,
+            "vad_filter": True,
             "repetition_penalty": 1.15,
         }
 
@@ -249,6 +258,24 @@ async def transcribe_audio(
             detected_lang_code = "en"
             language_label = "English"
 
+        # ----- TTS Generation -----
+        tts_audio_base64 = None
+        # Meta MMS doesn't have a "multi" model, so default to english or tamil for tanglish
+        tts_lang = "en"
+        if "ta" in detected_lang_code or has_tamil:
+            tts_lang = "ta"
+        elif "hi" in detected_lang_code or has_hindi:
+            tts_lang = "hi"
+            
+        if transcription:
+            tts_out_path = os.path.join(os.path.dirname(__file__), "debug_audio", f"tts_out_{int(time.time())}.wav")
+            # Synthesize speech
+            print(f"[TTS] Generating speech in {tts_lang}...")
+            if tts_engine.synthesize_speech(transcription, lang=tts_lang, output_path=tts_out_path):
+                with open(tts_out_path, "rb") as f:
+                    tts_audio_base64 = base64.b64encode(f.read()).decode("utf-8")
+        # --------------------------
+
         proc_time = time.time() - start_time
         print(f"[Whisper STT] Result: '{transcription}' | lang={language_label} in {proc_time:.2f}s")
 
@@ -263,7 +290,8 @@ async def transcribe_audio(
             "rms": round(rms, 4),
             "peak": round(peak, 4),
             "model_used": model_name,
-            "noise_rejected": False
+            "noise_rejected": False,
+            "tts_audio": tts_audio_base64
         })
 
     except Exception as e:
